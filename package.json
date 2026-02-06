@@ -1,0 +1,33 @@
+{
+  "name": "clawindex-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/services/index.ts",
+  "exports": {
+    ".": "./src/services/index.ts",
+    "./cron": "./src/services/cron.ts",
+    "./ingestion": "./src/services/ingestion.ts",
+    "./liveness": "./src/services/liveness.ts",
+    "./twitter-poster": "./src/services/twitter-poster.ts",
+    "./tweet-generator": "./src/services/tweet-generator.ts",
+    "./auto-poster": "./src/services/auto-poster.ts",
+    "./x-oauth2": "./src/services/x-oauth2.ts",
+    "./x-oauth1-auth": "./src/services/x-oauth1-auth.ts",
+    "./twitterapi": "./src/services/twitterapi.ts",
+    "./moltbook": "./src/services/moltbook.ts",
+    "./e2b-agents": "./src/services/e2b-agents.ts",
+    "./openclaw-agents": "./src/services/openclaw-agents.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "clawindex-api": "file:../clawindex-api",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.27",
+    "typescript": "5.6.3"
+  }
+}
