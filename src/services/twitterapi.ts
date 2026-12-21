@@ -70,7 +70,7 @@ function extractUsername(xUrl: string): string | null {
   return null;
 }
 
-async function fetchTwitterProfile(username: string): Promise<TwitterProfileResult> {
+async function fetchTwitterProfile(username: string): Promise<TwitterProfileResult | null> {
   const apiKey = process.env.TWITTER_API_KEY;
   if (!apiKey) {
     return {
@@ -104,6 +104,14 @@ async function fetchTwitterProfile(username: string): Promise<TwitterProfileResu
       }
     );
 
+    if (response.status === 410) {
+      const body = await response.json().catch(() => null);
+      if (body && typeof body === "object" && "code" in body && body.code === "service_discontinued") {
+        console.warn("[Twitter] TwitterAPI.io has permanently discontinued profile lookups");
+        return null;
+      }
+    }
+
     if (!response.ok) {
       console.log(`[Twitter] API error for @${username}: ${response.status}`);
       return {
@@ -114,7 +122,7 @@ async function fetchTwitterProfile(username: string): Promise<TwitterProfileResu
       };
     }
 
-    const json = await response.json();
+    const json = await response.json() as { status: string; data?: TwitterUserData };
     if (json.status !== "success" || !json.data) {
       return {
         found: false, username, name: null, followers: null, following: null,
@@ -162,8 +170,10 @@ async function fetchTwitterProfile(username: string): Promise<TwitterProfileResu
 
 export async function checkTwitterProfile(xUrl: string): Promise<TwitterProfileResult | null> {
   const username = extractUsername(xUrl);
-  if (!username) return null;
+  return username ? lookupProfile(username, false) : null;
+}
 
+async function lookupProfile(username: string, cacheOnly: boolean): Promise<TwitterProfileResult | null> {
   const cached = twitterCache.get(username);
   if (cached) {
     const cacheAge = Date.now() - new Date(cached.checkedAt).getTime();
@@ -172,8 +182,9 @@ export async function checkTwitterProfile(xUrl: string): Promise<TwitterProfileR
     }
   }
 
+  if (cacheOnly) return null;
   const result = await fetchTwitterProfile(username);
-  twitterCache.set(username, result);
+  if (result) twitterCache.set(username, result);
   return result;
 }
 
@@ -187,19 +198,25 @@ export async function checkAllAgentsTwitter(agents: Agent[]): Promise<Map<string
 
   let found = 0;
   let notFound = 0;
+  let cacheOnly = false;
 
   for (const agent of agentsWithX) {
-    const result = await checkTwitterProfile(agent.links.x!);
-    if (result) {
-      results.set(agent.id, result);
-      if (result.found) {
-        found++;
-        console.log(`[Twitter] @${result.username}: ${result.followers?.toLocaleString()} followers, ${result.tweetCount?.toLocaleString()} tweets${result.isVerified ? " [verified]" : ""}${result.isAutomated ? " [automated]" : ""}`);
-      } else {
-        notFound++;
-      }
+    const username = extractUsername(agent.links.x!);
+    if (!username) continue;
+    const result = await lookupProfile(username, cacheOnly);
+    if (!result) {
+      // A confirmed provider shutdown says nothing about the remaining accounts.
+      cacheOnly = true;
+      continue;
     }
-    await new Promise(resolve => setTimeout(resolve, 100));
+    results.set(agent.id, result);
+    if (result.found) {
+      found++;
+      console.log(`[Twitter] @${result.username}: ${result.followers?.toLocaleString()} followers, ${result.tweetCount?.toLocaleString()} tweets${result.isVerified ? " [verified]" : ""}${result.isAutomated ? " [automated]" : ""}`);
+    } else {
+      notFound++;
+    }
+    if (!cacheOnly) await new Promise(resolve => setTimeout(resolve, 100));
   }
 
   console.log(`[Twitter] Check complete: ${found} found, ${notFound} not found`);
